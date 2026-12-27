@@ -3,7 +3,7 @@
  * Rozpoznávání jednoho tónu z mikrofonu. Nezávisí na prohlížeči, jde testovat na uměle vytvořeném zvuku.
  *
  *   const d = new Detektor(vzorkovaciFrekvence);
- *   d.zpracuj(vzorky)  ->  [{ midi, presne, cas, uroven }]   (jeden záznam = jeden úder)
+ *   d.zpracuj(vzorky)  ->  [{ midi, presne, cas, uroven, mereni }]   (jeden záznam = jeden úder)
  *
  * Výšku hledá metodou YIN. Nový úder pozná podle prudkého nárůstu hlasitosti,
  * takže dva stejné tóny po sobě jsou dva údery.
@@ -16,6 +16,7 @@ class Detektor {
       krok: 512,                 // asi 11 ms
       ticho: 0.0012,             // pod tuto hlasitost nic neposuzuje
       nadSumem: 2.5,             // kolikrát musí být tón hlasitější než šum okolí
+      oktava: 0.03,              // od jaké neperiodičnosti se kontroluje záměna o oktávu
       cistota: 0.2,              // největší povolená neperiodičnost (YIN)
       ustaleni: 5,               // kolik kroků musí tón držet výšku
       rozptyl: 0.05,             // povolené kolísání čistého tónu v půltónech
@@ -24,6 +25,7 @@ class Detektor {
       odladeni: 0.33,            // největší vzdálenost od čistého půltónu
       uder: 1.5, uderVysky: 1.7, // nárůst hlasitosti, který znamená nový úder
       stejnyTon: 6,              // kroků od úderu, než se uzná opakovaný stejný tón
+      spornyTon: 12,             // totéž, když není jisté, o kterou oktávu jde
       navazany: 9                // kroků ustálení u tónu bez zřetelného úderu
     }, nastaveni);
     this.okno = Math.round(sr * this.n.delkaOkna);
@@ -117,7 +119,8 @@ class Detektor {
       const m = Math.round(ton);
       if (m === this.ton) {
         // Stejný tón znovu: počkat, až dozní předchozí, a ověřit, že opravdu zesílil.
-        if (odUderu < n.stejnyTon) return null;
+        // Doznívající nižší oktáva může přehlušit nový vyšší tón, tam počkat déle.
+        if (odUderu < (this.opravenaOktava ? n.spornyTon : n.stejnyTon)) return null;
         if (A < this.predUderem * 1.12) { this.uderCeka = false; return null; }
       } else if (odUderu < n.ustaleni - 1) return null;
       return this._uznej(m, ton, A);
@@ -133,7 +136,7 @@ class Detektor {
   _uznej(m, ton, uroven) {
     this.uderCeka = false;
     this.ton = m;
-    return { midi: m, presne: ton, cas: this.kroku * this.n.krok / this.sr, uroven: uroven };
+    return { midi: m, presne: ton, cas: this.kroku * this.n.krok / this.sr, uroven: uroven, mereni: this.mereni };
   }
 
   // Průměrná výška posledních kroků, nebo null, když kolísá nebo leží mezi klávesami.
@@ -179,6 +182,16 @@ class Detektor {
       if (nejmensi > this.n.cistota) return NaN;
       tau0 = nej;
     }
+    // Některé klávesy mají druhou alikvótu mnohem silnější než základ a vypadají o oktávu výš.
+    // Když dvojnásobná perioda sedí výrazně lépe, je správně ta.
+    const prvni = d[tau0], kraj = Math.max(2, Math.round(tau0 * 0.03));
+    let dvoj = -1;
+    for (let tau = 2 * tau0 - kraj; tau <= 2 * tau0 + kraj && tau < max - 1; tau++) {
+      if (dvoj < 0 || d[tau] < d[dvoj]) dvoj = tau;
+    }
+    this.mereni = [prvni, dvoj < 0 ? 1 : d[dvoj]];
+    this.opravenaOktava = dvoj > 0 && prvni > this.n.oktava && d[dvoj] < prvni * 0.5;
+    if (this.opravenaOktava) tau0 = dvoj;
     if (tau0 <= this.tauMin || tau0 >= max - 1) return NaN;
     this.necistota = d[tau0];
     const a = d[tau0 - 1], b = d[tau0], c = d[tau0 + 1], jm = a - 2 * b + c;

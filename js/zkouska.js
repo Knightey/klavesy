@@ -3,7 +3,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const klaviatura = new Klaviatura($('klaviatura'));
-  const KLIC = 'klavesy-zkouska-2b';
+  const KLIC = 'klavesy-zkouska-2b2';
   const KLAVESY = [60, 62, 64, 65, 67, 69, 71, 72];
   const jmeno = Detektor.nazev;
   let vysledky = {};
@@ -80,8 +80,8 @@
 
   // ---------- úvod a nabídka ----------
   function uvod() {
-    ukaz('<h1>🎹 Zkouška 2b: mikrofon a zvuk</h1><p id="stazeno"></p>' +
-      '<p>Klávesy zapni na střední hlasitost, telefon postav na stojánek a zvuk telefonu dej nahlas. Celé to zabere asi 10 minut.</p>',
+    ukaz('<h1>🎹 Zkouška 2b, druhé kolo</h1><p id="stazeno"></p>' +
+      '<p>Klávesy zapni na střední hlasitost, telefon postav na stojánek a zvuk telefonu dej nahlas. Tentokrát jsou to jen tři zkoušky, asi 5 minut.</p>',
     [['Zapnout mikrofon', async function () {
       this.disabled = true;
       if (await zapniMikrofon()) nabidka();
@@ -99,13 +99,12 @@
       [hotovo('klavesy') + '1. Klávesy', () => zkouskaKlaves(0, [])],
       [hotovo('gge') + '2. G G E', zkouskaGGE],
       [hotovo('rec') + '3. Řeč a displej', zkouskaReci],
-      [hotovo('zvuk') + '4. Zvuk telefonu', () => zkouskaZvuku(0, [])],
-      [hotovo('vypinac') + '5. Vypnutí kláves', zkouskaVypinace],
       ['📋 Výsledky', vysledek, true]
     ]);
   }
 
   // ---------- 1. každá klávesa desetkrát ----------
+  const prumer = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
   function zkouskaKlaves(i, dosud) {
     if (i === KLAVESY.length) {
       uloz('klavesy', dosud);
@@ -114,14 +113,14 @@
       return;
     }
     const cil = KLAVESY[i];
-    let pocet = 0; const jine = [];
+    let pocet = 0; const jine = [], ladeni = [], mereni = [];
     ukaz('<h1>1. Klávesy (' + (i + 1) + ' z 8)</h1><p class="velke">Zahraj <b>' + jmeno(cil) + '</b> přesně 10×. Slyším: <span id="pocet">0</span></p><p id="jine"></p>', [
-      ['Mám zahráno 10×', () => zkouskaKlaves(i + 1, dosud.concat({ ton: jmeno(cil), dobre: Math.min(pocet, 10), navic: Math.max(0, pocet - 10), jine }))],
+      ['Mám zahráno 10×', () => zkouskaKlaves(i + 1, dosud.concat({ ton: jmeno(cil), dobre: Math.min(pocet, 10), navic: Math.max(0, pocet - 10), jine, ladeni: prumer(ladeni) * 100, mereni: [prumer(mereni.map(m => m[0])) * 100, prumer(mereni.map(m => m[1])) * 100] }))],
       ['Znovu', () => zkouskaKlaves(i, dosud), true], ['Nabídka', nabidka, true]
     ], true);
     klaviatura.ukaz(cil);
     naUder = u => {
-      if (u.midi === cil) pocet++; else jine.push(jmeno(u.midi));
+      if (u.midi === cil) { pocet++; ladeni.push(u.presne - u.midi); mereni.push(u.mereni); } else jine.push(jmeno(u.midi));
       pis('pocet', pocet);
       if (jine.length) pis('jine', 'Jiné tóny: ' + jine.join(', '));
     };
@@ -154,8 +153,7 @@
 
   // ---------- 3. řeč a zhasínání displeje ----------
   function zkouskaReci() {
-    ukaz('<h1>3. Řeč a displej</h1><p>1. V telefonu nastav <b>Nastavení → Displej a jas → Automatický zámek → 30 sekund</b> a vrať se sem.<br>' +
-      '2. Klepni na Spustit, telefon polož a <b>75 vteřin si u něj normálně povídejte</b>. Nehrajte a nedotýkejte se displeje.</p>', [
+    ukaz('<h1>3. Řeč a displej</h1><p>Klepni na Spustit, telefon polož a <b>75 vteřin si u něj normálně povídejte</b>, klidně i dětským hlasem. Nehrajte a nedotýkejte se displeje.</p>', [
       ['Spustit', async () => {
         const falesne = []; let zhaslo = false;
         const moje = ukaz('<h1>3. Řeč a displej</h1><p class="velke">Povídejte si, nesahejte na telefon… <span id="zbyva">75</span></p><p id="falesne">Falešné tóny: 0</p>', [['Přerušit', nabidka, true]], true);
@@ -178,85 +176,10 @@
         if (moje !== obrazovka) return;
         uloz('rec', { falesnych: falesne.length, tony: falesne.join(' '), displej: zhaslo ? 'zhasl' : 'svítil', zpusob: Displej.zpusob });
         ukaz('<h1>3. Řeč a displej</h1><p>Falešných tónů za 75 s: <b>' + falesne.length + '</b><br>Displej: <b>' +
-          (zhaslo ? '⚠️ zhasl' : '✅ celou dobu svítil') + '</b> (' + Displej.zpusob + ')</p><p>Automatický zámek teď můžeš vrátit, jak byl.</p>',
-        [['Další zkouška', () => zkouskaZvuku(0, [])], ['Znovu', zkouskaReci, true], ['Nabídka', nabidka, true]], true);
+          (zhaslo ? '⚠️ zhasl' : '✅ celou dobu svítil') + '</b> (' + Displej.zpusob + ')</p>',
+        [['Výsledky', vysledek], ['Znovu', zkouskaReci, true], ['Nabídka', nabidka, true]], true);
       }], ['Nabídka', nabidka, true]
     ], true);
-  }
-
-  // ---------- 4. hlasitost a návrat k poslechu ----------
-  const MELODIE = [[60, .3], [64, .3], [67, .3], [72, .6]];
-  const ZPUSOBY = [
-    { nazev: 'A', ozvena: false, vypnoutMikrofon: false },
-    { nazev: 'B', ozvena: false, vypnoutMikrofon: true },
-    { nazev: 'C', ozvena: true, vypnoutMikrofon: false }
-  ];
-  async function nastavZpusob(z) {
-    if (Zvuk.ozvena !== z.ozvena || Zvuk.stav !== 'posloucham') { Zvuk.ozvena = z.ozvena; return Zvuk.zapni(); }
-    return true;
-  }
-  function zkouskaZvuku(i, dosud) {
-    if (i === ZPUSOBY.length) { cykly(dosud); return; }
-    const z = ZPUSOBY[i];
-    const hodnot = text => () => zkouskaZvuku(i + 1, dosud.concat({ zpusob: z.nazev, hodnoceni: text }));
-    ukaz('<h1>4. Zvuk telefonu, způsob ' + z.nazev + ' (' + (i + 1) + ' ze 3)</h1><p id="navod">Klepni na Přehrát a poslouchej, jak hraje telefon. Klidně vícekrát.</p>', [
-      ['▶️ Přehrát', async function () {
-        this.disabled = true;
-        await nastavZpusob(z);
-        const ms = await Zvuk.zahraj(MELODIE, z);
-        this.disabled = false;
-        pis('navod', ms < 0 ? '⚠️ Mikrofon se po přehrání nevrátil. Jaký byl zvuk?' : 'Jaký byl zvuk?');
-      }],
-      ['Nahlas a čistě', hodnot('nahlas')], ['Potichu', hodnot('potichu'), true],
-      ['Praská', hodnot('praská'), true], ['Nic neslyším', hodnot('nic'), true]
-    ]);
-  }
-  async function cykly(hodnoceni) {
-    const dobry = hodnoceni.find(h => h.hodnoceni === 'nahlas') || hodnoceni[1];
-    const z = ZPUSOBY.find(x => x.nazev === dobry.zpusob);
-    const casy = []; let nepovedlo = 0, hotovo = null;
-    const moje = ukaz('<h1>4. Návrat k poslechu, způsob ' + z.nazev + '</h1><p class="velke" id="co">Poslouchej…</p><p id="kolik"></p>', [
-      ['Hraju, ale neslyší mě', () => { if (hotovo) hotovo(false); }, true], ['Přerušit', nabidka, true]
-    ], true);
-    await nastavZpusob(z);
-    for (let k = 0; k < 10; k++) {
-      if (moje !== obrazovka) return;
-      pis('kolik', (k + 1) + '. z 10'); pis('co', '🔊 Poslouchej…');
-      klaviatura.ukaz(null);
-      const ms = await Zvuk.zahraj([[60, .3], [64, .3]], z);
-      if (moje !== obrazovka) return;
-      pis('co', '🎹 Teď zahraj C'); klaviatura.ukaz(60);
-      const slysel = await new Promise(r => {
-        hotovo = r;
-        naUder = u => { if (u.midi === 60) r(true); };
-        setTimeout(() => r(false), 20000);
-      });
-      hotovo = null; naUder = null;
-      if (slysel && ms >= 0) casy.push(ms); else nepovedlo++;
-      await cekej(500);
-    }
-    if (moje !== obrazovka) return;
-    uloz('zvuk', { hodnoceni, cykly: { zpusob: z.nazev, povedlo: 10 - nepovedlo, casy, technika: Zvuk.popis() } });
-    ukaz('<h1>4. Zvuk telefonu</h1><p class="velke">' + (nepovedlo ? '⚠️' : '✅') + ' Mikrofon se vrátil ' + (10 - nepovedlo) + '× z 10</p>',
-      [['Další zkouška', zkouskaVypinace], ['Nabídka', nabidka, true]], true);
-  }
-
-  // ---------- 5. pomačkané klávesy ----------
-  function zkouskaVypinace() {
-    const pred = [];
-    ukaz('<h1>5. Pomačkané klávesy</h1><p>Na klávesách pomačkej pár tlačítek, určitě i <b>双键盘</b> (vpravo dole). Potom zahraj <b>C E G</b>.</p><p class="velke" id="zni">Slyším: –</p>',
-      [['Zahráno, dál', () => {
-        const po = [];
-        const dal = zvuk => () => {
-          const ok = po.slice(-3).join() === '60,64,67';
-          uloz('vypinac', { pred: pred.map(jmeno).join(' ') || 'nic', po: po.map(jmeno).join(' ') || 'nic', sedi: ok, zvuk });
-          ukaz('<h1>5. Pomačkané klávesy</h1><p class="velke">' + (ok ? '✅ Po zapnutí sedí C E G' : '⚠️ Po zapnutí neslyším přesně C E G') + '</p>', [['Výsledky', vysledek], ['Znovu', zkouskaVypinace, true]], true);
-        };
-        ukaz('<h1>5. Vypnout a zapnout</h1><p>Vypínačem vzadu klávesy vypni a zapni. Počkej, až světýlka doběhnou a svítí 001. Pak zahraj <b>C E G</b>. Zní to jako klavír?</p><p class="velke" id="zni">Slyším: –</p>',
-          [['Zní jako klavír', dal('klavír')], ['Zní jinak', dal('jiný'), true]], true);
-        naUder = u => { po.push(u.midi); pis('zni', 'Slyším: ' + po.map(jmeno).join(' ')); };
-      }], ['Nabídka', nabidka, true]], true);
-    naUder = u => { pred.push(u.midi); pis('zni', 'Slyším: ' + pred.map(jmeno).join(' ')); };
   }
 
   // ---------- výsledek ----------
@@ -267,12 +190,10 @@
     r.push('Prohlížeč: ' + ((navigator.userAgent.match(/(iPhone OS [\d_]+|Version\/[\d.]+|Edg\/[\d.]+)/g) || []).join(', ') || '?'));
     r.push('Technika: ' + (v.technika || '–') + ', displej: ' + Displej.zpusob);
     r.push('1 Klávesy: ' + (v.klavesy ? v.klavesy.reduce((s, x) => s + x.dobre, 0) + '/80; ' + v.klavesy.map(x => x.ton + ' ' + x.dobre +
-      (x.navic ? ' navíc ' + x.navic : '') + (x.jine.length ? ' jiné: ' + x.jine.join(' ') : '')).join('; ') : '–'));
+      (x.navic ? ' navíc ' + x.navic : '') + (x.jine.length ? ' jiné: ' + x.jine.join(' ') : '') +
+      ' [' + Math.round(x.ladeni) + ' c, ' + x.mereni.map(m => m.toFixed(1)).join('/') + ']').join('; ') : '–'));
     r.push('2 GGE: ' + (v.gge ? 'rozdílů ' + v.gge.chyb + ' z 30; ' + v.gge.slyseno : '–'));
     r.push('3 Řeč: ' + (v.rec ? v.rec.falesnych + ' falešných za 75 s ' + v.rec.tony + '; displej ' + v.rec.displej + ' (' + v.rec.zpusob + ')' : '–'));
-    r.push('4 Zvuk: ' + (v.zvuk ? v.zvuk.hodnoceni.map(h => h.zpusob + ' ' + h.hodnoceni).join(', ') + '; návrat ' + v.zvuk.cykly.povedlo +
-      '/10 způsobem ' + v.zvuk.cykly.zpusob + ', ms: ' + v.zvuk.cykly.casy.join(' ') + '; ' + v.zvuk.cykly.technika : '–'));
-    r.push('5 Vypínač: ' + (v.vypinac ? 'pomačkané ' + v.vypinac.pred + '; po zapnutí ' + v.vypinac.po + ' (' + (v.vypinac.sedi ? 'sedí' : 'nesedí') + '), zvuk ' + v.vypinac.zvuk : '–'));
     r.push('Návrat po zamčení: ' + (v.navrat || '–'));
     return r.join('\n');
   }

@@ -11,7 +11,7 @@ const Zvuk = {
   naTon: null,
   naZmenu: null,
   stav: 'vypnuto',
-  ozvena: false,          // zapnout potlačení ozvěny? (varianta pro zkoušku)
+  ozvena: true,           // s potlačením ozvěny hraje iPhone nahlas, bez něj potichu (zkouška 2b)
   ctx: null,
   proud: null,
   detektor: null,
@@ -58,15 +58,27 @@ const Zvuk = {
   },
 
   async _kontext() {
-    // Kontext vzniká až po mikrofonu, aby měl jeho vzorkovací frekvenci.
+    // Kontext musí mít stejnou vzorkovací frekvenci jako mikrofon. iPhone 7 ji jinak
+    // nepřepočítá a všechny tóny vyjdou asi o půldruhého půltónu výš.
+    const f = this._frekvenceMikrofonu();
+    if (this.ctx && f && this.ctx.sampleRate !== f) {
+      this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
     if (!this.ctx || this.ctx.state === 'closed') {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const K = window.AudioContext || window.webkitAudioContext;
+      try { this.ctx = f ? new K({ sampleRate: f }) : new K(); } catch (e) { this.ctx = new K(); }
       this._workletPro = null;
     }
     if (this.ctx.state !== 'running') {
       await Promise.race([this.ctx.resume(), new Promise(r => setTimeout(r, 1500))]);
       if (this.ctx.state !== 'running') throw new Error('zvuk-ceka-na-klepnuti');
     }
+  },
+
+  _frekvenceMikrofonu() {
+    const t = this.proud && this.proud.getAudioTracks()[0];
+    return (t && t.getSettings && t.getSettings().sampleRate) || 0;
   },
 
   async _pripoj() {
