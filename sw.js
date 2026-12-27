@@ -1,47 +1,36 @@
 'use strict';
-// Uloží soubory do telefonu, aby stránka fungovala bez internetu.
-// Při každé změně souborů zvyš číslo verze.
-var PREDPONA = 'klavesy-';
-var VERZE = PREDPONA + '2a-1';
-var SOUBORY = ['./', 'index.html', 'manifest.webmanifest', 'ikona-180.png', 'ikona-192.png', 'ikona-512.png'];
+// Vydává uložené soubory, aby hra běžela bez internetu. Stahování řídí js/aktualizace.js.
+var SOUBORY = 'klavesy-soubory', STAV = 'klavesy-stav';
 
-self.addEventListener('install', function (e) {
-  e.waitUntil(
-    caches.open(VERZE).then(function (c) {
-      return c.addAll(SOUBORY.map(function (s) { return new Request(s, { cache: 'reload' }); }));
-    }).then(function () { return self.skipWaiting(); })
-  );
-});
+self.addEventListener('install', function (e) { e.waitUntil(self.skipWaiting()); });
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (klice) {
-      // Maže jen vlastní starší verze. Na stejné doméně můžou být i jiné stránky.
-      return Promise.all(klice.filter(function (k) {
-        return k.indexOf(PREDPONA) === 0 && k !== VERZE;
-      }).map(function (k) { return caches.delete(k); }));
+      // Maže jen úložiště ze zkoušky 2a. Na stejné doméně můžou být i jiné stránky.
+      return Promise.all(klice.filter(function (k) { return k.indexOf('klavesy-2a') === 0; })
+        .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
 
 self.addEventListener('fetch', function (e) {
+  var zaklad = self.registration.scope;
   var url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) { return; }
-  if (url.pathname.slice(-4) === '.bin') { return; } // zkouška rychlosti jde vždy ze sítě
+  if (e.request.method !== 'GET' || url.href.indexOf(zaklad) !== 0) { return; }
+  var cesta = url.href.slice(zaklad.length).split(/[?#]/)[0] || 'index.html';
+  // Stahování nové verze jde vždy ze sítě.
+  if (url.searchParams.has('h') || cesta === 'verze.json' || cesta === 'sw.js') { return; }
   e.respondWith(
-    caches.open(VERZE).then(function (c) {
-      return c.match(e.request, { ignoreSearch: true });
-    }).then(function (ulozene) { return ulozene || fetch(e.request); })
-  );
-});
-
-self.addEventListener('message', function (e) {
-  if (e.data !== 'over') { return; }
-  e.waitUntil(
-    caches.open(VERZE).then(function (c) {
-      return Promise.all(SOUBORY.map(function (s) { return c.match(s); }));
-    }).then(function (nalezene) {
-      if (nalezene.every(Boolean)) { e.source.postMessage({ staveno: true }); }
-    })
+    caches.open(STAV)
+      .then(function (c) { return c.match(new URL('aktivni', zaklad).href); })
+      .then(function (r) { return r ? r.json() : null; })
+      .then(function (aktivni) {
+        var otisk = aktivni && aktivni.soubory[cesta];
+        if (!otisk) { return null; }
+        return caches.open(SOUBORY).then(function (c) { return c.match(new URL(cesta + '?h=' + otisk, zaklad).href); });
+      })
+      .catch(function () { return null; })
+      .then(function (ulozene) { return ulozene || fetch(e.request); })
   );
 });

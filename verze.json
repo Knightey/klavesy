@@ -1,0 +1,18 @@
+{
+  "verze": "2b-1",
+  "soubory": {
+    "ikona-180.png": "05f5cc4ac12210e8",
+    "ikona-192.png": "ae4f89b511d6459c",
+    "ikona-512.png": "336b54cc2ad5a49e",
+    "index.html": "03a3e8f309ae7fc5",
+    "js/aktualizace.js": "eca4f3e8bc2ea583",
+    "js/detektor.js": "cdfed6517ebc935a",
+    "js/displej.js": "d12bdd733389f458",
+    "js/klaviatura.js": "1a801e972f6febe2",
+    "js/mikrofon-worklet.js": "c2b63aa8b9157457",
+    "js/zkouska.js": "25a30a8c39e33df3",
+    "js/zvuk.js": "60880ff0431ceea4",
+    "manifest.webmanifest": "879cac34436f2776",
+    "styl.css": "31b71a40d12e0e95"
+  }
+}
