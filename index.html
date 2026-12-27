@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Klávesy">
+<meta name="theme-color" content="#b9aee0">
+<title>Klávesy – zkouška 2a</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="ikona-180.png">
+<link rel="icon" href="ikona-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    font: 18px/1.45 -apple-system, "Segoe UI", sans-serif;
+    color: #2d2545; background: #efeafb;
+  }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 12px; }
+  h2 { font-size: 19px; margin: 24px 0 8px; }
+  #stav { padding: 18px; border-radius: 16px; font-size: 22px; font-weight: 700; background: #fff3c4; }
+  #stav.ok { background: #c9f2d0; }
+  #stav.chyba { background: #ffd9d2; }
+  ol { padding-left: 24px; margin: 0; }
+  li { margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
+  td { padding: 10px 12px; border-bottom: 1px solid #e6e0f5; }
+  td:last-child { text-align: right; font-weight: 600; }
+  button {
+    width: 100%; min-height: 60px; margin-top: 8px; border: 0; border-radius: 16px;
+    font: inherit; font-weight: 700; color: #fff; background: #6a55b0;
+  }
+  button:disabled { opacity: .6; }
+  #vysledek { min-height: 1.5em; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎹 Zkouška 2a: stažení do telefonu</h1>
+  <div id="stav" role="status">⏳ Stahuju…</div>
+
+  <h2>Co udělat</h2>
+  <ol>
+    <li>V Safari klepni na <b>Sdílet</b> a potom na <b>Přidat na plochu</b>.</li>
+    <li>Otevři <b>Klávesy</b> z plochy a počkej na zelené „Staženo“.</li>
+    <li>Zapni režim Letadlo a vypni Wi-Fi. Aplikaci úplně zavři a znovu ji otevři z plochy.</li>
+    <li>Když se tahle stránka zase ukáže, zkouška vyšla.</li>
+  </ol>
+
+  <h2>Co telefon hlásí</h2>
+  <table>
+    <tr><td>Otevřeno</td><td id="odkud">–</td></tr>
+    <tr><td>Internet</td><td id="internet">–</td></tr>
+    <tr><td>Stránka načtena za</td><td id="cas">–</td></tr>
+    <tr><td>Displej</td><td id="displej">–</td></tr>
+    <tr><td>Mikrofon v prohlížeči</td><td id="mikrofon">–</td></tr>
+    <tr><td>Zpracování zvuku</td><td id="zvuk">–</td></tr>
+    <tr><td>Nezhasínání displeje</td><td id="wakelock">–</td></tr>
+  </table>
+
+  <h2>Rychlost stahování</h2>
+  <p style="margin:0">Hotová hra bude mít nejvýš 15 MB. Tohle stáhne 3 MB na zkoušku, přes roaming pozor na cenu.</p>
+  <button id="rychlost" type="button">Zkusit stáhnout 3 MB</button>
+  <p id="vysledek" role="status"></p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  function el(id) { return document.getElementById(id); }
+  function sekundy(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' s'; }
+  function stav(text, trida) { el('stav').textContent = text; el('stav').className = trida; }
+
+  var zPlochy = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  el('odkud').textContent = zPlochy ? 'z plochy ✅' : 'v prohlížeči';
+
+  function internet() { el('internet').textContent = navigator.onLine ? 'zapnutý' : 'vypnutý'; }
+  internet();
+  addEventListener('online', internet);
+  addEventListener('offline', internet);
+
+  addEventListener('load', function () { el('cas').textContent = sekundy(performance.now()); });
+
+  function displej() { el('displej').textContent = innerWidth + ' × ' + innerHeight; }
+  displej();
+  addEventListener('resize', displej);
+
+  var umi = function (ano) { return ano ? 'ano' : 'ne'; };
+  el('mikrofon').textContent = umi(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  el('zvuk').textContent = umi('AudioWorkletNode' in window);
+  el('wakelock').textContent = umi('wakeLock' in navigator);
+
+  if (!('serviceWorker' in navigator)) {
+    stav('❌ Tady to bez internetu fungovat nebude. Otevři stránku v Safari.', 'chyba');
+  } else {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.staveno) {
+        stav('✅ Staženo. Funguje i bez internetu.', 'ok');
+      }
+    });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      var novy = reg.installing;
+      if (novy) {
+        novy.addEventListener('statechange', function () {
+          if (novy.state === 'redundant' && !reg.active) {
+            stav('❌ Stažení se nepovedlo. Zavři stránku a zkus to znovu.', 'chyba');
+          }
+        });
+      }
+    }).catch(function () {
+      // Bez internetu se registrace nemusí obnovit, stažená verze ale běží dál.
+      if (!navigator.serviceWorker.controller) {
+        stav('❌ Stažení se nepovedlo. Zkontroluj internet a zkus to znovu.', 'chyba');
+      }
+    });
+    // Ověří skutečný obsah úložiště, ne jen to, že instalace proběhla.
+    navigator.serviceWorker.ready.then(function (reg) { reg.active.postMessage('over'); });
+  }
+
+  el('rychlost').addEventListener('click', function () {
+    var tlacitko = this, start = Date.now();
+    tlacitko.disabled = true;
+    el('vysledek').textContent = '⏳ Stahuju 3 MB…';
+    fetch('zkouska-3mb.bin?t=' + start, { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+        return r.arrayBuffer();
+      })
+      .then(function (data) {
+        var ms = Math.max(Date.now() - start, 1), mb = data.byteLength / 1048576;
+        el('vysledek').textContent = '✅ ' + mb.toFixed(0) + ' MB za ' + sekundy(ms) +
+          '. Celá hra by se stahovala asi ' + Math.ceil(15 / mb * ms / 1000) + ' s.';
+      })
+      .catch(function () { el('vysledek').textContent = '❌ Nestáhlo se to. Zkus to znovu, nebo přes jiné připojení.'; })
+      .then(function () { tlacitko.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>
